@@ -3,7 +3,7 @@ YouTube Audio & Video Extractor (v1.20.1)
 ===============================================================================
 
 Author: Igor Brzezek (igor.brzezek@gmail.com)
-GitHub: https://github.com/IgorBrzezek/yt-audio-download
+GitHub: https://github.com/IgorBrzezek/ytextractor
 Release Date: 15.12.2026
 License: MIT License
 

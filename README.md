@@ -2,7 +2,7 @@
 
 **Author:** Igor Brzezek (igor.brzezek@gmail.com)
 **Version:** 1.20.1
-**GitHub:** https://github.com/IgorBrzezek/yt-audio-download
+**GitHub:** https://github.com/IgorBrzezek/ytextractor
 
 ---
 

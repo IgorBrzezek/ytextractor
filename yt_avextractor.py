@@ -8,7 +8,7 @@ YouTube Audio & Video Extractor (v1.20.1)
 
 Info:
   Author: Igor Brzezek (igor.brzezek@gmail.com)
-  GitHub: https://github.com/IgorBrzezek/yt-audio-download
+  GitHub: https://github.com/IgorBrzezek/ytextractor
   Version: 1.20.1
   Date: 15.12.2026
 
@@ -143,6 +143,19 @@ else:
 
 AUTHOR = 'Igor Brzezek'; VERSION = "1.20.1"; DATE = '15.12.2026'
 USER_AGENT_HEADER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+def _find_ytdlp():
+    import shutil
+    if shutil.which('yt-dlp'):
+        return ['yt-dlp']
+    try:
+        subprocess.check_output([sys.executable, '-m', 'yt_dlp', '--version'], stderr=subprocess.DEVNULL)
+        return [sys.executable, '-m', 'yt_dlp']
+    except Exception:
+        pass
+    return ['yt-dlp']
+
+_YTDLP = _find_ytdlp()
 
 class DownloadState:
     def __init__(self):
@@ -314,7 +327,7 @@ def create_arg_parser():
 def get_ytdlp_version():
     """Get the current installed yt-dlp version."""
     try:
-        result = subprocess.check_output(['yt-dlp', '--version'], stderr=subprocess.DEVNULL, universal_newlines=True)
+        result = subprocess.check_output(list(_YTDLP) + ['--version'], stderr=subprocess.DEVNULL, universal_newlines=True)
         return result.strip()
     except Exception as e:
         return f"Error: cannot get version ({e})"
@@ -338,7 +351,7 @@ def update_ytdlp():
         if platform == 'win32':
             # Windows: use pip or yt-dlp -U
             print("Updating yt-dlp for Windows...")
-            result = subprocess.run(['yt-dlp', '-U'], capture_output=True, text=True)
+            result = subprocess.run(list(_YTDLP) + ['-U'], capture_output=True, text=True)
             if result.returncode != 0:
                 # Fallback to pip
                 print("Trying to update via pip...")
@@ -681,7 +694,7 @@ def main():
         final_filepath = None 
 
         try:
-            info_cmd = ['yt-dlp', '--no-warnings', '--dump-json', '--no-playlist']
+            info_cmd = list(_YTDLP) + ['--no-warnings', '--dump-json', '--no-playlist']
             info_cmd.extend(base_ytdlp_args)
             info_cmd.append(url)
 
@@ -786,7 +799,7 @@ def main():
                     f"bestvideo[height<={max_height}][ext=mp4]+bestaudio/"
                     f"best[height<={max_height}]"
                 )
-                cmd = ['yt-dlp', '--no-warnings', '--no-playlist', '--progress', '-f', video_format, '--merge-output-format', 'mp4', '-o', str(final_filepath)]
+                cmd = list(_YTDLP) + ['--no-warnings', '--no-playlist', '--progress', '-f', video_format, '--merge-output-format', 'mp4', '-o', str(final_filepath)]
                 cmd.extend(base_ytdlp_args)
                 if args.limit_rate: cmd.extend(['--limit-rate', args.limit_rate])
                 if args.overwrite: cmd.append('--force-overwrites')
@@ -805,7 +818,7 @@ def main():
             else:
                 cleanup_temp_prefix(destination_dir, os.getpid(), i)
                 temp_path = destination_dir / f"ytextr_tmp_{os.getpid()}_{i}.%(ext)s"
-                dl_cmd = ['yt-dlp', '--no-warnings', '--no-playlist', '--progress', '-f', 'bestaudio/best', '-o', str(temp_path)]
+                dl_cmd = list(_YTDLP) + ['--no-warnings', '--no-playlist', '--progress', '-f', 'bestaudio/best', '-o', str(temp_path)]
                 dl_cmd.extend(base_ytdlp_args)
                 if args.limit_rate: dl_cmd.extend(['--limit-rate', args.limit_rate])
                 if args.overwrite: dl_cmd.append('--force-overwrites')
