@@ -1,7 +1,7 @@
-# YouTube Audio & Video Extractor (v1.20)
+# YouTube Audio & Video Extractor (v1.20.1)
 
 **Author:** Igor Brzezek (igor.brzezek@gmail.com)
-**Version:** 1.20
+**Version:** 1.20.1
 **GitHub:** https://github.com/IgorBrzezek/yt-audio-download
 
 ---

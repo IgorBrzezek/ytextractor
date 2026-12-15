@@ -2,6 +2,35 @@
 YouTube Audio & Video Extractor CHANGELOG
 =======================================
 
+Version: 1.20.1
+Date: 15.12.2026
+---------------------------------------
+COMPATIBILITY & BUG FIXES:
+*   **Current YouTube Compatibility:**
+    *   Automatically detects installed JavaScript runtimes (Deno, Node.js,
+        Bun or QuickJS) and passes --js-runtimes to every yt-dlp command.
+        Current YouTube extraction requires a JS runtime; without it yt-dlp
+        can return HTTP 403 or omit formats.
+    *   JavaScript runtime arguments and cookie options are now passed to
+        metadata, audio and video commands (cookies were previously only used
+        for metadata).
+    *   Fixed the malformed default User-Agent string.
+    *   Added --no-playlist to download commands and bestaudio/best fallback.
+    *   Video selection now prefers H.264/AVC MP4 + M4A streams for reliable
+        merging with older FFmpeg builds (AV1 merge failure fix).
+    *   --cookies accepts either a browser name or a Netscape cookie file.
+    *   --add-android is deprecated and ignored with a clear warning.
+*   **Improved Reliability:**
+    *   Default download attempts increased to 3; yt-dlp receives at least
+        3 file/fragment retries instead of 1.
+    *   Fixed audio retry logic that previously aborted after the first failed
+        attempt.
+    *   Temporary and partial files are cleaned up after failures.
+    *   ytextractor.err stores the actual yt-dlp error reason and is removed
+        after a fully successful run.
+*   **Output Modes:**
+    *   Batch mode is now silent, including progress handlers and summaries.
+
 Version: 1.20
 Date: 08.02.2026
 ---------------------------------------

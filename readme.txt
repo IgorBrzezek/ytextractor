@@ -1,11 +1,19 @@
 ===============================================================================
-YouTube Audio & Video Extractor (v1.20)
+YouTube Audio & Video Extractor (v1.20.1)
 ===============================================================================
 
 Author: Igor Brzezek (igor.brzezek@gmail.com)
 GitHub: https://github.com/IgorBrzezek/yt-audio-download
-Release Date: 08.02.2026
+Release Date: 15.12.2026
 License: MIT License
+
+--- WHAT'S NEW IN v1.20.1 ---
+
+Compatibility fixes for current YouTube: automatic JavaScript runtime
+detection (Deno/Node.js/Bun/QuickJS) passed to all yt-dlp commands, cookies
+passed to download commands, fixed User-Agent, reliable retries (default 3),
+H.264/AVC MP4 preference for video merging, quieter batch mode, clearer
+ytextractor.err reasons, and cleanup of stale error files.
 
 --- DESCRIPTION ---
 

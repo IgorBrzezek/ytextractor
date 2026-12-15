@@ -2,20 +2,47 @@
 # -*- coding: utf-8 -*-
 
 """
-=======================================
-YouTube Audio & Video Extractor (v1.20)
-=======================================
+=========================================
+YouTube Audio & Video Extractor (v1.20.1)
+=========================================
 
 Info:
   Author: Igor Brzezek (igor.brzezek@gmail.com)
   GitHub: https://github.com/IgorBrzezek/yt-audio-download
-  Version: 1.20
-  Date: 08.02.2026
+  Version: 1.20.1
+  Date: 15.12.2026
 
 LICENSE:
   MIT License
 
 CHANGELOG:
+Version 1.20.1 (2026-12-15)
+
+Compatibility & Bug Fixes
+
+- YouTube compatibility:
+    - Automatically detect and enable an installed JavaScript runtime
+      (Deno, Node.js, Bun or QuickJS) for all yt-dlp invocations. Current
+      YouTube extraction requires a JS runtime; without it yt-dlp can return
+      HTTP 403 or omit formats.
+    - Added JS runtime and cookie arguments to metadata, audio and video
+      yt-dlp commands. Previously cookies were only used for metadata fetch.
+    - Fixed the malformed default User-Agent string.
+    - Added --no-playlist to download commands and a bestaudio/best fallback.
+    - Video downloads now prefer H.264/AVC MP4 + M4A streams, avoiding merge
+      failures with older FFmpeg builds that cannot copy AV1 into MP4.
+    - Fixed audio download retries that were aborted after the first failed
+      attempt. Default downloads now make 3 attempts and yt-dlp receives at
+      least 3 file/fragment retries instead of only 1.
+    - Temporary files and partial outputs are now cleaned up after failures.
+    - Stale ytextractor.err is removed after a fully successful run.
+    - Improved failed-download reasons in ytextractor.err using the actual
+      yt-dlp error message.
+    - --cookies now accepts either a browser name or a Netscape cookie file.
+    - Deprecated --add-android (Android client is no longer supported by
+      current yt-dlp) and print a clear warning when used.
+    - Batch mode is now silent, including progress handlers and summaries.
+
 Version 1.20 (2026-02-08)
 
 New Features
@@ -78,6 +105,7 @@ import re
 import time
 import json
 import signal
+import shutil
 from pathlib import Path
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -95,6 +123,7 @@ OVERWRITE_ALL = False
 SUMMARY_DATA = []
 current_file_download_speed_bps = 0.0
 current_file_compress_speed_bps = 0.0
+LAST_ERROR_MESSAGE = ""
 _COMPACT_FILE_PREFIX = "" 
 _COMPACT_LAST_DOWNLOAD_MSG = "" 
 
@@ -112,8 +141,8 @@ else:
         WARNING = Fore.YELLOW; FAIL = Fore.RED; ENDC = Style.RESET_ALL; BOLD = Style.BRIGHT; UNDERLINE = '\033[4m'
         C_DIM = '\033[2m'; C_YELLOW = Fore.YELLOW; C_MAGENTA = Fore.MAGENTA; C_WHITE = Fore.WHITE
 
-AUTHOR = 'Igor Brzezek'; VERSION = "1.20"; DATE = '08.02.2026'
-USER_AGENT_HEADER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, browser: chrome) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+AUTHOR = 'Igor Brzezek'; VERSION = "1.20.1"; DATE = '15.12.2026'
+USER_AGENT_HEADER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
 class DownloadState:
     def __init__(self):
@@ -252,10 +281,10 @@ def create_arg_parser():
     v_group.add_argument('-mp4480', action='store_true', help="MP4 video 480p or best available.")
 
     ab_group = parser.add_argument_group('Anti-Blocking')
-    ab_group.add_argument('--cookies', type=str, help="Browser cookies (e.g. chrome).")
+    ab_group.add_argument('--cookies', type=str, help="Cookies: browser name (e.g. chrome) or Netscape cookie file path.")
     ab_group.add_argument('-r', '--limit-rate', type=str, help="Limit rate (e.g. 50K or 4.2M).")
     ab_group.add_argument('--add-header', action='store_true', help="Add UA header.")
-    ab_group.add_argument('--add-android', action='store_true', help="Use android client spoofing.")
+    ab_group.add_argument('--add-android', action='store_true', help="Deprecated legacy option (ignored).")
 
     out_group = parser.add_argument_group('Output Mode')
     o_group = out_group.add_mutually_exclusive_group()
@@ -273,7 +302,7 @@ def create_arg_parser():
     util_group.add_argument('--debug', action='store_true', help="Show debug information.")
     util_group.add_argument('--verbose', action='store_true', help="Verbose output.")
     util_group.add_argument('-t', '--threads', type=int, default=1, help="Number of threads for compression (default: 1).")
-    util_group.add_argument('-ret', '--retries', type=int, default=1, help="Number of retries for a failed download (default: 1).")
+    util_group.add_argument('-ret', '--retries', type=int, default=3, help="Number of download attempts for a failed download (default: 3).")
 
     ytdlp_group = parser.add_argument_group('yt-dlp Management')
     ytdlp_group.add_argument('--dlver', action='store_true', help="Show current yt-dlp version used by this script.")
@@ -335,6 +364,44 @@ def update_ytdlp():
     except Exception as e:
         print(f"{Colors.FAIL}Error during update: {e}{Colors.ENDC}")
 
+def detect_js_runtime_args():
+    """Enable installed JavaScript runtimes for yt-dlp YouTube extraction."""
+    runtime_args = []
+    available_runtimes = [('deno', 'deno'), ('node', 'node'), ('bun', 'bun'), ('quickjs', 'qjs')]
+    for runtime_name, executable in available_runtimes:
+        if shutil.which(executable):
+            runtime_args.extend(['--js-runtimes', runtime_name])
+    return runtime_args
+
+def build_cookie_args(args):
+    """Return yt-dlp cookie arguments for a browser name or cookie file path."""
+    cookie_args = []
+    if args.cookies:
+        if os.path.isfile(args.cookies):
+            cookie_args.extend(['--cookies', args.cookies])
+        else:
+            cookie_args.extend(['--cookies-from-browser', args.cookies])
+    return cookie_args
+
+def build_ytdlp_base_args(args):
+    """Build yt-dlp options shared by metadata and download commands."""
+    base_args = detect_js_runtime_args()
+    base_args.extend(build_cookie_args(args))
+    if args.add_header:
+        base_args.extend(['--user-agent', USER_AGENT_HEADER])
+    return base_args
+
+def cleanup_temp_prefix(destination_dir, pid, index):
+    """Remove temporary files created for one download attempt."""
+    try:
+        for temp_file in destination_dir.glob(f"ytextr_tmp_{pid}_{index}*"):
+            try:
+                os.remove(temp_file)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
 def print_help(parser, detailed=False):
     if not detailed:
         print(f"YouTube Audio/Video Extractor v{VERSION} ({DATE})")
@@ -380,7 +447,8 @@ def cleanup_incomplete_files():
             except: pass
 
 def run_command(command, args, custom_handler=None, **handler_kwargs):
-    global CURRENT_SUBPROCESS
+    global CURRENT_SUBPROCESS, LAST_ERROR_MESSAGE
+    LAST_ERROR_MESSAGE = ""
     try:
         if args.debug:
             debug_msg = f"[DEBUG] Command: {' '.join(command)}"
@@ -403,6 +471,8 @@ def run_command(command, args, custom_handler=None, **handler_kwargs):
                 logging.info(clean_line)
 
             is_error = "ERROR:" in clean_line or "WARNING:" in clean_line
+            if "ERROR:" in clean_line:
+                LAST_ERROR_MESSAGE = clean_line
             if (args.verbose or args.debug or is_error) and not is_progress:
                 msg_color = Colors.FAIL if "ERROR:" in clean_line else (Colors.WARNING if "WARNING:" in clean_line else Colors.C_DIM)
                 prefix = "" if is_error else "[DEBUG] "
@@ -414,12 +484,15 @@ def run_command(command, args, custom_handler=None, **handler_kwargs):
         
         ret = CURRENT_SUBPROCESS.wait()
         CURRENT_SUBPROCESS = None
+        if ret != 0 and not LAST_ERROR_MESSAGE:
+            LAST_ERROR_MESSAGE = f"yt-dlp exited with code {ret}"
         return ret == 0
     except Exception as e:
         cprint(f"Error: {e}", Colors.FAIL, args.color, force_print=True); sys.exit(1)
 
 def download_progress_handler(line, args, i, total, title="", is_video=False, download_state=None):
     global VIDEO_PROGRESS, AUDIO_PROGRESS, _COMPACT_LAST_DOWNLOAD_MSG, _COMPACT_FILE_PREFIX
+    if IS_BATCH_MODE: return
     stripped = line.strip()
 
     if '[download]' in stripped and '%' in stripped and 'ETA' in stripped:
@@ -443,7 +516,7 @@ def download_progress_handler(line, args, i, total, title="", is_video=False, do
             else: # Audio-only download
                 AUDIO_PROGRESS = progress
 
-            # Format jednoliniowy: File M/N | Downloading: ... 
+            # Single-line format: File M/N | Downloading: ... 
             total_digits = len(str(total))
             file_part = f"File {str(i).rjust(total_digits)}/{total}"
             
@@ -477,6 +550,7 @@ def download_progress_handler(line, args, i, total, title="", is_video=False, do
 
 def conversion_progress_handler(line, args, total_duration, i, total, state, title=""):
     global VIDEO_PROGRESS, AUDIO_PROGRESS, _COMPACT_LAST_DOWNLOAD_MSG
+    if IS_BATCH_MODE: return
     kv = line.strip().split('=')
     if len(kv) == 2: state[kv[0]] = kv[1]
 
@@ -485,7 +559,7 @@ def conversion_progress_handler(line, args, total_duration, i, total, state, tit
         if (args.min or IS_COMPACT_MODE) and (now - state['last_update'] < 0.1): return
         state['last_update'] = now
         
-        # Zabezpieczenie przed wartością 'N/A' z FFmpeg
+        # Guard against 'N/A' values returned by FFmpeg
         try:
             us = int(state.get('out_time_us', '0'))
         except (ValueError, TypeError):
@@ -512,7 +586,7 @@ def conversion_progress_handler(line, args, total_duration, i, total, state, tit
         
         AUDIO_PROGRESS = convert_status
 
-        # Format jednoliniowy: File M/N | Downloading: ... | Converting: ...
+        # Single-line format: File M/N | Downloading: ... | Converting: ...
         total_digits = len(str(total))
         file_part = f"File {str(i).rjust(total_digits)}/{total}"
         
@@ -521,7 +595,7 @@ def conversion_progress_handler(line, args, total_duration, i, total, state, tit
         else:
             file_colored = file_part
         
-        # Zachowaj ostatni stan downloadingu
+        # Keep the latest download state
         download_part = f"Downloading: {VIDEO_PROGRESS if VIDEO_PROGRESS else 'completed'}" if VIDEO_PROGRESS else f"Downloading: completed"
         
         full_line = f"{file_colored} | {download_part} | {convert_status}"
@@ -562,14 +636,18 @@ def main():
         update_ytdlp()
         sys.exit(0)
 
+    if args.add_android:
+        sys.stderr.write(f"{Colors.WARNING}Warning: --add-android is deprecated and ignored. Current yt-dlp no longer supports the Android YouTube client.{Colors.ENDC}\n")
+        sys.stderr.flush()
+
     if args.summarize and not args.list:
         parser.error("Option --summarize can only be used with --list.")
 
     urls = []
     if args.list:
         try:
-            with open(args.list, 'r', encoding='utf-8') as f: urls = [l.strip() for l in f if l.strip()]
-        except: cprint("File not found.", Colors.FAIL, args.color, force_print=True); sys.exit(1)
+            with open(args.list, 'r', encoding='utf-8-sig') as f: urls = [l.strip() for l in f if l.strip()]
+        except Exception: cprint("File not found.", Colors.FAIL, args.color, force_print=True); sys.exit(1)
     else: urls = args.urls
     if not urls: cprint("No URLs provided.", Colors.FAIL, args.color, force_print=True); sys.exit(1)
 
@@ -578,6 +656,8 @@ def main():
     
     # Clean up any leftover temporary files from previous runs
     cleanup_temp_files(destination_dir)
+
+    base_ytdlp_args = build_ytdlp_base_args(args)
     
     cprint(f"Found {len(urls)} file(s).", Colors.HEADER, args.color)
 
@@ -601,23 +681,34 @@ def main():
         final_filepath = None 
 
         try:
-            info_cmd = ['yt-dlp', '--no-warnings', '--dump-json', '--no-playlist', url]
-            if args.cookies: info_cmd.extend(['--cookies-from-browser', args.cookies])
-            if args.add_header: info_cmd.extend(['--user-agent', USER_AGENT_HEADER])
-            if args.limit_rate: info_cmd.extend(['--limit-rate', args.limit_rate])
+            info_cmd = ['yt-dlp', '--no-warnings', '--dump-json', '--no-playlist']
+            info_cmd.extend(base_ytdlp_args)
+            info_cmd.append(url)
 
-            raw_output = subprocess.check_output(info_cmd, stderr=subprocess.DEVNULL)
-            video_info = json.loads(raw_output.decode('utf-8', errors='replace'))
-            video_title = re.sub(r'[\\/*?:"<>|]', "", video_info.get('title', f"video_{i}"))
+            info_proc = subprocess.run(
+                info_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                universal_newlines=True,
+                encoding='utf-8',
+                errors='replace'
+            )
+            if info_proc.returncode != 0:
+                error_lines = [line.strip() for line in (info_proc.stderr or '').splitlines() if line.strip()]
+                error_detail = next((line for line in reversed(error_lines) if 'ERROR:' in line), error_lines[-1] if error_lines else f"yt-dlp exited with code {info_proc.returncode}")
+                raise RuntimeError(error_detail)
+            video_info = json.loads(info_proc.stdout)
+            raw_title = re.sub(r'[\\/*?:"<>|]', "", video_info.get('title', f"video_{i}"))
+            video_title = raw_title.strip().rstrip('. ') or f"video_{i}"
             
             is_video = any([args.mp4fast, args.mp41080, args.mp4480])
             ext = '.mp4' if is_video else '.mp3'
             final_filepath = destination_dir / (f"{video_title}{ext}" if not args.output else args.output)
 
-        except Exception:
+        except Exception as e:
             if args.min: sys.stdout.write(f"\n{Colors.FAIL}Error: Metadata fetch failed.{Colors.ENDC}\n")
-            cprint(f"Error: Metadata fetch failed for {url}", Colors.FAIL, args.color, force_print=True);
-            failed_urls.append(f"{url} | REASON: Metadata fetch failed.")
+            cprint(f"Error: Metadata fetch failed for {url}: {e}", Colors.FAIL, args.color, force_print=True);
+            failed_urls.append(f"{url} | REASON: Metadata fetch failed: {e}")
             error_count += 1; continue
         
         # Check if file already exists and handle accordingly
@@ -670,15 +761,12 @@ def main():
         
         if args.min:
             show_minimal_status(i, len(urls), "Connecting...", args.color, Colors.HEADER, title_limit=args.showname)
-        elif IS_COMPACT_MODE: # No initial message for compact mode, its all handled in finish_summary
+        elif IS_COMPACT_MODE: # No initial message for compact mode; all output is handled in the summary line
             pass
-        else: # This is the verbose mode
+        elif not IS_BATCH_MODE: # Verbose mode
             cprint(f"\n--- Processing {i}/{len(urls)}: {url} ---", Colors.BOLD, args.color, force_print=True)
-            if args.title: # If --title is present, show title in verbose mode, regardless of --list.
+            if args.title: # Show title in verbose mode when --title is enabled
                 cprint(f"Title: {video_title}", Colors.OKGREEN, args.color, force_print=True)
-            
-            # Initialize the accumulating line with "Downloading:"
-
 
             for s in range(3, 0, -1):
                 sys.stdout.write(f"\rStarting download in {s}s... "); sys.stdout.flush(); time.sleep(1)
@@ -687,34 +775,41 @@ def main():
 
 
         start_time = time.monotonic()
+        max_attempts = max(1, args.retries)
+        ytdlp_retries = str(max(3, max_attempts))
 
-        for attempt in range(args.retries):
+        for attempt in range(max_attempts):
             if is_video:
-                video_format = "bestvideo[height<=720]+bestaudio/best[height<=720]" if args.mp4fast else \
-                               "bestvideo[height<=1080]+bestaudio/best[height<=1080]" if args.mp41080 else \
-                               "bestvideo[height<=480]+bestaudio/best[height<=480]"
-                cmd = ['yt-dlp', '--no-warnings', '--progress', '-f', video_format, '--merge-output-format', 'mp4', '-o', str(final_filepath), url]
-                if args.add_header: cmd.extend(['--user-agent', USER_AGENT_HEADER])
+                max_height = 720 if args.mp4fast else 1080 if args.mp41080 else 480
+                video_format = (
+                    f"bestvideo[height<={max_height}][vcodec^=avc1]+bestaudio[ext=m4a]/"
+                    f"bestvideo[height<={max_height}][ext=mp4]+bestaudio/"
+                    f"best[height<={max_height}]"
+                )
+                cmd = ['yt-dlp', '--no-warnings', '--no-playlist', '--progress', '-f', video_format, '--merge-output-format', 'mp4', '-o', str(final_filepath)]
+                cmd.extend(base_ytdlp_args)
                 if args.limit_rate: cmd.extend(['--limit-rate', args.limit_rate])
                 if args.overwrite: cmd.append('--force-overwrites')
-                cmd.extend(['--retries', str(args.retries)])
+                cmd.extend(['--retries', ytdlp_retries, '--fragment-retries', ytdlp_retries, url])
                 if run_command(cmd, args, custom_handler=download_progress_handler, i=i, total=len(urls), title=video_title, is_video=True, download_state=download_state):
                     finish_summary(start_time, args, i, len(urls), title=video_title, is_video=True, final_filepath=final_filepath)
                     break
                 else:
-                    if attempt < args.retries - 1:
-                        cprint(f"Retrying ({attempt + 1}/{args.retries})...", Colors.WARNING, args.color, force_print=True)
+                    if attempt < max_attempts - 1:
+                        cprint(f"Retrying ({attempt + 1}/{max_attempts - 1})...", Colors.WARNING, args.color, force_print=True)
                         time.sleep(5)
                     else:
-                        failed_urls.append(f"{url} | REASON: Download failed (Video).")
+                        reason = f"Download failed (Video): {LAST_ERROR_MESSAGE}" if LAST_ERROR_MESSAGE else "Download failed (Video)."
+                        failed_urls.append(f"{url} | REASON: {reason}")
                         error_count += 1
             else:
+                cleanup_temp_prefix(destination_dir, os.getpid(), i)
                 temp_path = destination_dir / f"ytextr_tmp_{os.getpid()}_{i}.%(ext)s"
-                dl_cmd = ['yt-dlp', '--no-warnings', '--progress', '-f', 'bestaudio', '-o', str(temp_path), url]
-                if args.add_header: dl_cmd.extend(['--user-agent', USER_AGENT_HEADER])
+                dl_cmd = ['yt-dlp', '--no-warnings', '--no-playlist', '--progress', '-f', 'bestaudio/best', '-o', str(temp_path)]
+                dl_cmd.extend(base_ytdlp_args)
                 if args.limit_rate: dl_cmd.extend(['--limit-rate', args.limit_rate])
                 if args.overwrite: dl_cmd.append('--force-overwrites')
-                dl_cmd.extend(['--retries', str(args.retries)])
+                dl_cmd.extend(['--retries', ytdlp_retries, '--fragment-retries', ytdlp_retries, url])
                 if run_command(dl_cmd, args, custom_handler=download_progress_handler, i=i, total=len(urls), title=video_title, is_video=False, download_state=None):
                     actual_input = next(destination_dir.glob(f"ytextr_tmp_{os.getpid()}_{i}.*"), None)
                     if actual_input:
@@ -739,13 +834,18 @@ def main():
                             finish_summary(start_time, args, i, len(urls), title=video_title, final_filepath=final_filepath)
                             try: os.remove(actual_input)
                             except: pass
+                            cleanup_temp_prefix(destination_dir, os.getpid(), i)
                             break
                         else:
-                            if attempt < args.retries - 1:
-                                cprint(f"Retrying ({attempt + 1}/{args.retries})...", Colors.WARNING, args.color, force_print=True)
+                            if final_filepath and final_filepath.exists():
+                                try: os.remove(final_filepath)
+                                except OSError: pass
+                            if attempt < max_attempts - 1:
+                                cprint(f"Retrying ({attempt + 1}/{max_attempts - 1})...", Colors.WARNING, args.color, force_print=True)
                                 time.sleep(5)
                             else:
-                                failed_urls.append(f"{url} | REASON: Conversion to MP3 failed.")
+                                reason = f"Conversion to MP3 failed: {LAST_ERROR_MESSAGE}" if LAST_ERROR_MESSAGE else "Conversion to MP3 failed."
+                                failed_urls.append(f"{url} | REASON: {reason}")
                                 error_count += 1
                         try: os.remove(actual_input)
                         except: pass
@@ -754,15 +854,16 @@ def main():
                         error_count += 1
                         break # No point in retrying if the temp file is missing
                 else:
-                    if attempt < args.retries - 1:
-                        cprint(f"Retrying ({attempt + 1}/{args.retries})...", Colors.WARNING, args.color, force_print=True)
+                    cleanup_temp_prefix(destination_dir, os.getpid(), i)
+                    if attempt < max_attempts - 1:
+                        cprint(f"Retrying ({attempt + 1}/{max_attempts - 1})...", Colors.WARNING, args.color, force_print=True)
                         time.sleep(5)
                     else:
-                        failed_urls.append(f"{url} | REASON: Download failed (Audio).")
+                        reason = f"Download failed (Audio): {LAST_ERROR_MESSAGE}" if LAST_ERROR_MESSAGE else "Download failed (Audio)."
+                        failed_urls.append(f"{url} | REASON: {reason}")
                         error_count += 1
-                    break
  
-    if args.list and args.summarize:
+    if args.list and args.summarize and not IS_BATCH_MODE:
         total_succeeded = len(SUMMARY_DATA)
         total_failed = len(failed_urls)
 
@@ -786,12 +887,17 @@ def main():
             cprint(f"Average compression speed: {format_bytes(avg_compress_speed_bps)}/s", Colors.OKCYAN, args.color, force_print=True)
         cprint("------------------------", Colors.BOLD, args.color, force_print=True)
  
+    err_file = Path("ytextractor.err")
     if failed_urls:
-        err_file = Path("ytextractor.err")
         with open(err_file, "w", encoding="utf-8") as f:
             f.write("\n".join(failed_urls))
         cprint(f"\n{len(failed_urls)} file(s) failed or are incomplete.", Colors.FAIL, args.color, force_print=True)
         cprint(f"Details saved to: {err_file.absolute()}", Colors.WARNING, args.color, force_print=True)
+    elif err_file.exists():
+        try:
+            os.remove(err_file)
+        except OSError:
+            pass
 
     sys.exit(error_count)
 
@@ -820,9 +926,12 @@ def finish_summary(start_time, args, i, total, title="", is_video=False, final_f
             'compress_speed': current_file_compress_speed_bps
         })
 
+    if IS_BATCH_MODE:
+        return
+
     color_summary = f"{Colors.OKGREEN}{summary_msg}{Colors.ENDC}" if args.color else summary_msg
 
-    # Format jednoliniowy: File M/N | Downloading: ... | Converting: ... | Summary: ...
+    # Single-line format: File M/N | Downloading: ... | Converting: ... | Summary: ...
     total_digits = len(str(total))
     file_part = f"File {str(i).rjust(total_digits)}/{total}"
     
@@ -831,10 +940,10 @@ def finish_summary(start_time, args, i, total, title="", is_video=False, final_f
     else:
         file_colored = file_part
     
-    # Pokaż ostatni stan downloading
+    # Show the latest download state
     download_part = f"Downloading: completed"
     
-    # Sprawdź czy była konwersja (dla audio)
+    # Check whether audio conversion was performed
     if not is_video and AUDIO_PROGRESS:
         convert_part = f"Converting: completed"
         final_line = f"{file_colored} | {download_part} | {convert_part} | {color_summary}"
