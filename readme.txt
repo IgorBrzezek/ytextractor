@@ -18,7 +18,7 @@ ytextractor.err reasons, and cleanup of stale error files.
 --- DESCRIPTION ---
 
 A robust Python-based command-line utility for extracting high-quality audio
-(MP3) or video (MP4) from YouTube. Version 1.20 introduces yt-dlp management
+(MP3) or video (MP4) from YouTube. Version 1.20.1 introduces yt-dlp management
 tools, improved temporary file handling, single-line progress display, and
 comprehensive bug fixes. Features enhanced reliability, cleaner progress
 output, and full English language support.
@@ -30,7 +30,7 @@ output, and full English language support.
 3. FFmpeg & FFprobe (Required for audio conversion and merging)
 4. colorama (Optional: provides terminal colors for progress tracking)
 
---- KEY FEATURES IN v1.20 ---
+--- KEY FEATURES IN v1.20.1 ---
 
 * YT-DLP MANAGEMENT: Built-in commands to check (--dlver), compare (--dlchk),
   and update (--dlupg) yt-dlp directly from the script.
