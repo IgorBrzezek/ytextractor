@@ -434,12 +434,12 @@ def print_help(parser, detailed=False):
                 print(f"  {opts.ljust(25)} {action.help if action.help else ''}")
             print("")
         print("EXAMPLES:")
-        print("  python yt_avextractor.py  -mp3fast --add-header   --log info.log --list lista.txt  --min --color --skip  --showname 20")
-        print("  python yt_avextractor.py -mp3fast --add-header --log info.log  --min --color --overwrite  --showname 20 \"Here URL of YT movie do download\"")
-        print("  python yt_avextractor.py --cookies chrome \"URL\"")
-        print("  python yt_avextractor.py --list \"links.txt\" --min --showname 15")
-        print("  python yt_avextractor.py -mono -t 4 \"URL\"")
-        print("  python yt_avextractor.py -mp41080 --color \"URL\"")
+        print("  python ytextractor.py  -mp3fast --add-header   --log info.log --list lista.txt  --min --color --skip  --showname 20")
+        print("  python ytextractor.py -mp3fast --add-header --log info.log  --min --color --overwrite  --showname 20 \"Here URL of YT movie do download\"")
+        print("  python ytextractor.py --cookies chrome \"URL\"")
+        print("  python ytextractor.py --list \"links.txt\" --min --showname 15")
+        print("  python ytextractor.py -mono -t 4 \"URL\"")
+        print("  python ytextractor.py -mp41080 --color \"URL\"")
     sys.exit(0)
 
 def cleanup_temp_files(destination_dir):

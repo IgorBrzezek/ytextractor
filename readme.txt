@@ -114,22 +114,22 @@ YT-DLP MANAGEMENT
 --- USAGE EXAMPLES ---
 
 0. Main download as MP3 (high quality, stereo):
-   python yt_avextractor.py -mp3slow --color "https://www.youtube.com/watch?v=VIDEO_ID"
+   python ytextractor.py -mp3slow --color "https://www.youtube.com/watch?v=VIDEO_ID"
 
 1. Download audio from a list with compact view, summary, and titles:
-   python yt_avextractor.py --list music.txt --compact --summarize --title --color
+   python ytextractor.py --list music.txt --compact --summarize --title --color
 
 2. Fast video download (720p) using browser cookies:
-   python yt_avextractor.py -mp4fast --cookies chrome "https://www.youtube.com/watch?v=VIDEO_ID"
+   python ytextractor.py -mp4fast --cookies chrome "https://www.youtube.com/watch?v=VIDEO_ID"
 
 3. Download 1080p video with 4 FFmpeg threads:
-   python yt_avextractor.py -mp41080 -t 4 --color "https://www.youtube.com/watch?v=VIDEO_ID"
+   python ytextractor.py -mp41080 -t 4 --color "https://www.youtube.com/watch?v=VIDEO_ID"
 
 4. Download mono MP3 (space saving) with retries:
-   python yt_avextractor.py -mono -ret 3 "https://www.youtube.com/watch?v=VIDEO_ID"
+   python ytextractor.py -mono -ret 3 "https://www.youtube.com/watch?v=VIDEO_ID"
 
 5. Download from a list, skipping existing files without asking:
-   python yt_avextractor.py --list downloads.txt --skip --color
+   python ytextractor.py --list downloads.txt --skip --color
 
 --- TROUBLESHOOTING ---
 

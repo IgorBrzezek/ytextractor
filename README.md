@@ -168,10 +168,10 @@ Before running the script, you **MUST** have the following tools installed and a
 Basic command-line syntax:
 
 ### For one or more URLs
-`python yt_avextractor.py [OPTIONS] "URL_1" "URL_2" ...`
+`python ytextractor.py [OPTIONS] "URL_1" "URL_2" ...`
 
 ### For batch processing from a file
-`python yt_avextractor.py --list "my_links.txt" [OPTIONS]`
+`python ytextractor.py --list "my_links.txt" [OPTIONS]`
 
 **IMPORTANT:** Always enclose URLs in double quotes (`" "`). This prevents the command line from misinterpreting special characters like `&` (common in YouTube playlist URLs).
 
@@ -274,43 +274,43 @@ Below is a description of all available command-line options, grouped by categor
 -   **Example 1: Basic Audio Download (High Quality Stereo)**
     Downloads a single song as a high-quality 196kbps VBR stereo MP3.
     ```bash
-    python yt_avextractor.py -mp3slow --color "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    python ytextractor.py -mp3slow --color "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     ```
 
 -   **Example 2: Download Audio from a List with Compact View, Summary, and Titles**
     Processes `music.txt`, showing concise updates per file, a final summary, and each item's title.
     ```bash
-    python yt_avextractor.py --list music.txt --compact --summarize --title --color
+    python ytextractor.py --list music.txt --compact --summarize --title --color
     ```
 
 -   **Example 3: Fast Video Download (720p) using Browser Cookies**
     Downloads the best video and audio up to 720p, quickly combining them into an MP4 file, using Chrome cookies to bypass restrictions.
     ```bash
-    python yt_avextractor.py -mp4fast --cookies chrome "https://www.youtube.com/watch?v=VIDEO_ID"
+    python ytextractor.py -mp4fast --cookies chrome "https://www.youtube.com/watch?v=VIDEO_ID"
     ```
 
 -   **Example 4: Download 1080p Video with 4 FFmpeg Threads**
     Downloads the best video and audio up to 1080p, utilizing 4 CPU threads for any post-processing by FFmpeg.
     ```bash
-    python yt_avextractor.py -mp41080 -t 4 --color "https://www.youtube.com/watch?v=VIDEO_ID"
+    python ytextractor.py -mp41080 -t 4 --color "https://www.youtube.com/watch?v=VIDEO_ID"
     ```
 
 -   **Example 5: Download Mono MP3 (Space Saving) with Retries**
     Converts audio to a space-saving mono MP3 format, and attempts up to 3 retries if the download initially fails.
     ```bash
-    python yt_avextractor.py -mono -ret 3 "https://www.youtube.com/watch?v=VIDEO_ID"
+    python ytextractor.py -mono -ret 3 "https://www.youtube.com/watch?v=VIDEO_ID"
     ```
 
 -   **Example 6: Download from a List, Skipping Existing Files without Asking**
     Processes `downloads.txt`, and will automatically skip any files that already exist in the destination folder.
     ```bash
-    python yt_avextractor.py --list downloads.txt --skip --color
+    python ytextractor.py --list downloads.txt --skip --color
     ```
 
 -   **Example 7: Interactive Overwrite Prompt for a Single File**
     When the output file already exists, the script will ask `Output file already exists. Overwrite? [y/N/a/q]:`.
     ```bash
-    python yt_avextractor.py -mp3high "https://www.youtube.com/watch?v=VIDEO_ID"
+    python ytextractor.py -mp3high "https://www.youtube.com/watch?v=VIDEO_ID"
     ```
     *   `y` (yes): Overwrite the current file.
     *   `N` (no): Skip the current file (default).
